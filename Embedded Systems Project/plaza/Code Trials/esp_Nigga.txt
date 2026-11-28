@@ -1,0 +1,189 @@
+#include "BluetoothSerial.h"
+#include <Ultrasonic.h>
+
+// ==========================================
+// PROTEUS D-PIN MACRO TRANSLATIONS
+// ==========================================
+#define D0 3
+#define D1 1
+#define D2 26
+#define D5 16
+#define D6 27
+#define D7 14
+#define D8 12
+#define D9 13
+#define A0 36
+#define A1 39
+//Ultra sonic
+const int UltraForward_t = D0;
+const int UltraForward_e = D1;
+
+const int UltraRear_t = A0;
+const int UltraRear_e = A1;
+
+//Motors
+const int MotorRFF = D6;
+const int MotorRRF = D7;
+const int MotorLFF = D8;
+const int MotorLRF = D9;
+
+const int MotorRFR = D6;
+const int MotorRRR = D7;
+const int MotorLFR = D8;
+const int MotorLRR = D9;
+
+//Init Ultra
+Ultrasonic FrontS(UltraForward_t,UltraForward_e);
+Ultrasonic RearS(UltraRear_t,UltraRear_e);
+
+
+char cmd = 'S'
+BluetoothSerial BT;
+
+
+enum STATE{
+  Auto = 0,
+  Manual
+};
+
+STATE state = AUTO;
+
+void setup() {
+  // put your setup code here, to run once:
+  pinMode(MotorRFF,OUTPUT);
+  pinMode(MotorRRF,OUTPUT);
+  pinMode(MotorLFF,OUTPUT);
+  pinMode(MotorLRF,OUTPUT);
+
+  pinMode(MotorRFR,OUTPUT);
+  pinMode(MotorRRR,OUTPUT);
+  pinMode(MotorLFR,OUTPUT);
+  pinMode(MotorLRR,OUTPUT);
+
+  
+
+  pinMode(UltraForward_t,OUTPUT);
+  pinMode(UltraRear_t,OUTPUT);
+
+  pinMode(UltraForward_e,INPUT);
+  pinMode(UltraRear_e,INPUT);
+
+  serial.begin(9600);
+  //START BLUETOOTH
+  SerialBT.begin("Maze_Robot"); 
+
+  delay(2000);
+}
+
+void loop() {
+  
+    if (SerialBT.available()) {
+    cmd = SerialBT.read();
+    
+  }
+  if(cmd == 'x'){
+    if(state == AUTO){
+    state = MANUAL;
+    }
+    else{
+    state = AUTO;
+    }
+  
+  }
+
+  if(state == AUTO){
+  // put your main code here, to run repeatedly:
+  int FDest = FrontS.Ranging(CM);
+  int LDest = RearS.Ranging(CM);
+
+  if(FDEST < 15){
+    STOP_MOTOR();
+    if(LDEST < 30){
+      MOTOR_TURN_RIGHT();
+    }
+    else{
+      MOTOR_TURN_LEFT();
+    }
+  }
+  else{
+    MOVE_FORWARD();
+  }
+  }
+  else{
+    handleBluetoothCommand(cmd);
+  }
+}
+
+void STOP_MOTOR(){
+  digitalWrite(MotorRFF,LOW);
+  digitalWrite(MotorRRF,LOW);
+  digitalWrite(MotorLFF,LOW);
+  digitalWrite(MotorLRF,LOW);
+
+  digitalWrite(MotorRFR,LOW);
+  digitalWrite(MotorRRR,LOW);
+  digitalWrite(MotorLFR,LOW);
+  digitalWrite(MotorLRR,LOW);
+}
+
+void MOTOR_TURN_RIGHT(){
+  digitalWrite(MotorRFF,HIGH);
+  digitalWrite(MotorRRF,LOW);
+  digitalWrite(MotorLFF,HIGH);
+  digitalWrite(MotorLRF,LOW);
+
+  digitalWrite(MotorRFR,LOW);
+  digitalWrite(MotorRRR,HIGH);
+  digitalWrite(MotorLFR,LOW);
+  digitalWrite(MotorLRR,HIGH);
+}
+
+void MOTOR_TURN_LEFT()
+{
+  digitalWrite(MotorRFF,LOW);
+  digitalWrite(MotorRRF,HIGH);
+  digitalWrite(MotorLFF,LOW);
+  digitalWrite(MotorLRF,HIGH);
+
+  digitalWrite(MotorRFR,HIGH);
+  digitalWrite(MotorRRR,LOW);
+  digitalWrite(MotorLFR,HIGH);
+  digitalWrite(MotorLRR,LOW);
+}
+
+void MOTOR_FORWARD(){
+  digitalWrite(MotorRFF,HIGH);
+  digitalWrite(MotorRRF,LOW);
+  digitalWrite(MotorLFF,HIGH);
+  digitalWrite(MotorLRF,LOW);
+
+  digitalWrite(MotorRFR,HIGH);
+  digitalWrite(MotorRRR,LOW);
+  digitalWrite(MotorLFR,HIGH);
+  digitalWrite(MotorLRR,LOW);
+
+}
+
+void MOTOR_BACKWARD(){
+  digitalWrite(MotorRFF,LOW);
+  digitalWrite(MotorRRF,HIGH);
+  digitalWrite(MotorLFF,LOW);
+  digitalWrite(MotorLRF,HIGH);
+
+  digitalWrite(MotorRFR,LOW);
+  digitalWrite(MotorRRR,HIGH);
+  digitalWrite(MotorLFR,LOW);
+  digitalWrite(MotorLRR,HIGH);
+
+}
+
+void handleBluetoothCommand(){
+switch(cmd) {
+      case 'F':  MOTOR_FORWARD();   break;
+      case 'B':  MOTOR_BACKWARD();  break;
+      case 'L':  MOTOR_TURN_LEFT(); break;
+      case 'R': MOTOR_TURN_RIGHT(); break;
+      case 'S': STOP_MOTOR(); break;
+    }
+
+}

@@ -1,0 +1,201 @@
+#include "BluetoothSerial.h"
+// ==========================================
+// PROTEUS D-PIN MACRO TRANSLATIONS
+// ==========================================
+#define D0 3
+#define D1 1
+#define D2 26
+#define D5 16
+#define D6 27
+#define D7 14
+#define D8 12
+#define D9 13
+#define A0 36
+#define A1 39
+
+// Initialize Bluetooth Object
+BluetoothSerial SerialBT;
+
+// ==========================================
+// HARDWARE PIN DEFINITIONS (PROTEUS D-PIN MAP)
+// ==========================================
+
+// Motor A (Left) - L298N Driver
+const int ENA_PIN = D5; // PWM Speed Control
+const int IN1_PIN = D6; // Direction 1
+const int IN2_PIN = D7; // Direction 2
+
+// Motor B (Right) - L298N Driver
+const int ENB_PIN = D8; // PWM Speed Control
+const int IN3_PIN = D9; // Direction 1
+const int IN4_PIN = D2; // Direction 2
+
+// Ultrasonic Sensor 1 (Left - 45 Degrees)
+const int TRIG_L = D0;
+const int ECHO_L = D1;
+
+// Ultrasonic Sensor 2 (Right - 45 Degrees)
+const int TRIG_R = A0;
+const int ECHO_R = A1;
+
+// ==========================================
+// SYSTEM PARAMETERS & CONSTANTS
+// ==========================================
+
+// PWM Configuration (Updated for ESP32 Core v3.x)
+const int PWM_FREQ = 5000;
+const int PWM_RES = 8;     // 8-bit resolution (0-255)
+
+// Locomotion Tuning
+const int BASE_SPEED = 150;      // Cruising speed (0-255)
+const int MAX_SPEED = 255;       // Speed limit
+const float Kp = 1.8;            // Proportional Gain (Steering Sensitivity)
+
+// Sensor & Logic Limits
+const int MAX_SIGHT_CM = 60;     // Ignore walls further than this
+const int DEAD_END_CM = 12;      // Emergency threshold to trigger a spin
+const unsigned long SPIN_TIME = 400; // Milliseconds to spin during escape
+
+// ==========================================
+// STATE MACHINE VARIABLES
+// ==========================================
+enum RobotState {
+  MANUAL_MODE,
+  AUTO_CENTERING,
+  AUTO_ESCAPING
+};
+
+RobotState currentState = MANUAL_MODE; 
+unsigned long escapeStartTime = 0;
+
+void setup() {
+  Serial.begin(115200);
+  
+  // Start Bluetooth 
+  SerialBT.begin("Maze_Robot"); 
+
+  // Initialize Motor Pins
+  pinMode(IN1_PIN, OUTPUT);
+  pinMode(IN2_PIN, OUTPUT);
+  pinMode(IN3_PIN, OUTPUT);
+  pinMode(IN4_PIN, OUTPUT);
+
+  // NEW ESP32 CORE 3.x PWM SETUP
+  ledcAttach(ENA_PIN, PWM_FREQ, PWM_RES);
+  ledcAttach(ENB_PIN, PWM_FREQ, PWM_RES);
+
+  // Initialize Sensor Pins
+  pinMode(TRIG_L, OUTPUT);
+  pinMode(ECHO_L, INPUT);
+  pinMode(TRIG_R, OUTPUT);
+  pinMode(ECHO_R, INPUT);
+
+  delay(2000); 
+}
+
+void loop() {
+  if (SerialBT.available()) {
+    char cmd = SerialBT.read();
+    handleBluetoothCommand(cmd);
+  }
+
+  if (currentState == AUTO_CENTERING) {
+    
+    int distLeft = getDistance(TRIG_L, ECHO_L);
+    int distRight = getDistance(TRIG_R, ECHO_R);
+
+    if (distLeft < DEAD_END_CM && distRight < DEAD_END_CM) {
+      currentState = AUTO_ESCAPING;
+      escapeStartTime = millis();
+      return; 
+    }
+
+    float error = distLeft - distRight;
+    int correction = (int)(error * Kp);
+
+    int speedLeft = BASE_SPEED - correction;
+    int speedRight = BASE_SPEED + correction;
+
+    speedLeft = constrain(speedLeft, 0, MAX_SPEED);
+    speedRight = constrain(speedRight, 0, MAX_SPEED);
+
+    driveMotors(speedLeft, speedRight);
+
+  } 
+  else if (currentState == AUTO_ESCAPING) {
+    
+    driveMotors(-180, 180); 
+
+    if (millis() - escapeStartTime > SPIN_TIME) {
+      currentState = AUTO_CENTERING; 
+    }
+  }
+  
+  delay(10); 
+}
+
+// ==========================================
+// CORE FUNCTIONS
+// ==========================================
+
+void handleBluetoothCommand(char cmd) {
+  if (cmd == 'X' || cmd == 'x') {
+    currentState = AUTO_CENTERING;
+    return;
+  } 
+  else if (cmd == 'Y' || cmd == 'y') {
+    currentState = MANUAL_MODE;
+    driveMotors(0, 0); 
+    return;
+  }
+
+  if (currentState == MANUAL_MODE) {
+    switch(cmd) {
+      case 'F': driveMotors(BASE_SPEED, BASE_SPEED); break;
+      case 'B': driveMotors(-BASE_SPEED, -BASE_SPEED); break;
+      case 'L': driveMotors(-BASE_SPEED, BASE_SPEED); break;
+      case 'R': driveMotors(BASE_SPEED, -BASE_SPEED); break;
+      case 'S': driveMotors(0, 0); break;
+    }
+  }
+}
+
+int getDistance(int trigPin, int echoPin) {
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  
+  long duration = pulseIn(echoPin, HIGH, 4000); 
+  
+  if (duration == 0) return MAX_SIGHT_CM; 
+  
+  int cm = duration * 0.034 / 2;
+  return constrain(cm, 0, MAX_SIGHT_CM); 
+}
+
+void driveMotors(int leftSpeed, int rightSpeed) {
+  
+  if (leftSpeed >= 0) {
+    digitalWrite(IN1_PIN, HIGH);
+    digitalWrite(IN2_PIN, LOW);
+  } else {
+    digitalWrite(IN1_PIN, LOW);
+    digitalWrite(IN2_PIN, HIGH);
+    leftSpeed = -leftSpeed; 
+  }
+
+  if (rightSpeed >= 0) {
+    digitalWrite(IN3_PIN, HIGH);
+    digitalWrite(IN4_PIN, LOW);
+  } else {
+    digitalWrite(IN3_PIN, LOW);
+    digitalWrite(IN4_PIN, HIGH);
+    rightSpeed = -rightSpeed; 
+  }
+
+  // NEW ESP32 CORE 3.x PWM WRITE (Writes directly to the pin, not the channel)
+  ledcWrite(ENA_PIN, leftSpeed);
+  ledcWrite(ENB_PIN, rightSpeed);
+}

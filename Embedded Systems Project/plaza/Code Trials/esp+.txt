@@ -1,0 +1,166 @@
+#include "BluetoothSerial.h"
+#include <Ultrasonic.h>
+
+// Ultra sonic
+const int UltraForward_t = 5;
+const int UltraForward_e = 18;
+
+const int UltraRear_t    = 19;
+const int UltraRear_e    = 39;
+
+// Motors
+const int MotorRFF = 25; 
+const int MotorRRF = 26;
+const int MotorLFF = 27;
+const int MotorLRF = 14;
+
+const int MotorRFR = 32; 
+const int MotorRRR = 33;
+const int MotorLFR = 22;
+const int MotorLRR = 23;
+
+// Ultrasonic
+Ultrasonic FrontS(UltraForward_t, UltraForward_e);
+Ultrasonic RearS(UltraRear_t, UltraRear_e);
+
+// Bluetooth
+BluetoothSerial SerialBT;
+char cmd = 'S';
+
+enum STATE { AUTO, MANUAL };
+STATE state = AUTO;
+
+void setup() {
+  pinMode(MotorRFF, OUTPUT);
+  pinMode(MotorRRF, OUTPUT);
+  pinMode(MotorLFF, OUTPUT);
+  pinMode(MotorLRF, OUTPUT);
+
+  pinMode(MotorRFR, OUTPUT);
+  pinMode(MotorRRR, OUTPUT);
+  pinMode(MotorLFR, OUTPUT);
+  pinMode(MotorLRR, OUTPUT);
+
+  pinMode(UltraForward_t, OUTPUT);
+  pinMode(UltraRear_t, OUTPUT);
+  pinMode(UltraForward_e, INPUT);
+  pinMode(UltraRear_e, INPUT);
+
+  Serial.begin(115200);
+  SerialBT.begin("Maze_Robot");
+
+  // contact with arduino
+  Serial2.begin(9600, SERIAL_8N1, 16, 17);
+
+  delay(2000);
+}
+
+void loop() {
+
+  if (SerialBT.available()) {
+    cmd = SerialBT.read();
+
+    if (cmd == 'x') {
+      if (state == AUTO) {
+        state = MANUAL;
+        STOP_MOTOR();
+      } else {
+        state = AUTO;
+      }
+    }
+  }
+
+  if (state == AUTO) {
+    int FDest = FrontS.read(); 
+    int LDest = RearS.read();
+
+    if (FDest < 15) {
+      STOP_MOTOR();
+      if (LDest < 30) MOTOR_TURN_RIGHT();
+      else MOTOR_TURN_LEFT();
+    } else {
+      MOTOR_FORWARD();
+    }
+  } 
+  else {
+    handleBluetoothCommand();
+  }
+}
+
+// ===== MOTOR =====
+
+void STOP_MOTOR() {
+  digitalWrite(MotorRFF, LOW);
+  digitalWrite(MotorRRF, LOW);
+  digitalWrite(MotorLFF, LOW);
+  digitalWrite(MotorLRF, LOW);
+
+  digitalWrite(MotorRFR, LOW);
+  digitalWrite(MotorRRR, LOW);
+  digitalWrite(MotorLFR, LOW);
+  digitalWrite(MotorLRR, LOW);
+}
+
+void MOTOR_TURN_RIGHT() {
+  digitalWrite(MotorRFF, HIGH);
+  digitalWrite(MotorRRF, LOW);
+  digitalWrite(MotorLFF, HIGH);
+  digitalWrite(MotorLRF, LOW);
+
+  digitalWrite(MotorRFR, LOW);
+  digitalWrite(MotorRRR, HIGH);
+  digitalWrite(MotorLFR, LOW);
+  digitalWrite(MotorLRR, HIGH);
+}
+
+void MOTOR_TURN_LEFT() {
+  digitalWrite(MotorRFF, LOW);
+  digitalWrite(MotorRRF, HIGH);
+  digitalWrite(MotorLFF, LOW);
+  digitalWrite(MotorLRF, HIGH);
+
+  digitalWrite(MotorRFR, HIGH);
+  digitalWrite(MotorRRR, LOW);
+  digitalWrite(MotorLFR, HIGH);
+  digitalWrite(MotorLRR, LOW);
+}
+
+void MOTOR_FORWARD() {
+  digitalWrite(MotorRFF, HIGH);
+  digitalWrite(MotorRRF, LOW);
+  digitalWrite(MotorLFF, HIGH);
+  digitalWrite(MotorLRF, LOW);
+
+  digitalWrite(MotorRFR, HIGH);
+  digitalWrite(MotorRRR, LOW);
+  digitalWrite(MotorLFR, HIGH);
+  digitalWrite(MotorLRR, LOW);
+}
+
+void MOTOR_BACKWARD() {
+  digitalWrite(MotorRFF, LOW);
+  digitalWrite(MotorRRF, HIGH);
+  digitalWrite(MotorLFF, LOW);
+  digitalWrite(MotorLRF, HIGH);
+
+  digitalWrite(MotorRFR, LOW);
+  digitalWrite(MotorRRR, HIGH);
+  digitalWrite(MotorLFR, LOW);
+  digitalWrite(MotorLRR, HIGH);
+}
+
+void handleBluetoothCommand() {
+  switch(cmd) {
+    case 'F': MOTOR_FORWARD(); break;
+    case 'B': MOTOR_BACKWARD(); break;
+    case 'L': MOTOR_TURN_LEFT(); break;
+    case 'R': MOTOR_TURN_RIGHT(); break;
+    case 'S': STOP_MOTOR(); break;
+
+    // sending to arm
+    case 'A': Serial2.write('A'); break;
+    case 'C': Serial2.write('C'); break;
+    case 'U': Serial2.write('U'); break;
+    case 'D': Serial2.write('D'); break;
+  }
+}
